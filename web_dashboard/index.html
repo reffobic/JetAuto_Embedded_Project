@@ -343,6 +343,7 @@
         </div>
         <div class="pill"><span>LiDAR</span><strong id="lidarHz">-- Hz</strong></div>
         <div class="pill"><span>BAT</span><strong id="batteryVal">-- V</strong></div>
+        <div class="pill" id="sonarPill" title="Front ultrasonic (low obstacles the LiDAR misses)"><span>SONAR</span><strong id="sonarVal">--</strong></div>
       </div>
 
       <div class="top-actions">
@@ -738,6 +739,7 @@
       // Polling ~10 Hz
       let connected = false;
       let lastSafetyState = "CLEAR";
+      let lastUltraBlock = false;
       async function pollState() {
         try {
           const res = await fetch("/api/state", { cache: "no-store" });
@@ -754,6 +756,21 @@
 
           document.getElementById("lidarHz").textContent = (data.scan_hz ? data.scan_hz.toFixed(1) : "0.0") + " Hz";
           document.getElementById("batteryVal").textContent = data.battery_v !== null ? data.battery_v.toFixed(2) + " V" : "-- V";
+          const sonarVal = document.getElementById("sonarVal");
+          const sonarPill = document.getElementById("sonarPill");
+          if (!data.ultra_online) {
+            sonarVal.textContent = "off";
+            sonarPill.style.borderColor = "";
+          } else {
+            sonarVal.textContent = (data.ultra_dist !== null ? data.ultra_dist.toFixed(2) + " m" : "clear") +
+              (data.ultra_low_obstacle ? " BLOCK" : "");
+            sonarPill.style.borderColor = data.ultra_low_obstacle ? "#ff4d4f" : "";
+          }
+          if (data.ultra_low_obstacle && !lastUltraBlock) {
+            addLog("Ultrasonic: low obstacle ahead - forward motion blocked" +
+              (data.ultra_lidar_missed ? " (LiDAR did not see it)" : ""), "warn");
+          }
+          lastUltraBlock = !!data.ultra_low_obstacle;
           document.getElementById("poseX").textContent = data.pose.x.toFixed(2);
           document.getElementById("poseY").textContent = data.pose.y.toFixed(2);
           document.getElementById("poseYaw").textContent = (data.pose.yaw * 180 / Math.PI).toFixed(1);

@@ -1,0 +1,20 @@
+# ---- ultrasonic_driver ----
+driver: hiwonder_i2c        # hiwonder_i2c | hcsr04 | none
+i2c_device: /dev/i2c-1      # check with: ls /dev/i2c-*  and  sudo i2cdetect -y -r 1
+i2c_address: 0x77
+trigger_gpio: 216           # hcsr04 only (Jetson Nano header pin 7)
+echo_gpio: 50               # hcsr04 only (header pin 11) -- 5V echo needs a divider!
+rate: 15.0
+min_range: 0.02
+max_range: 4.0
+field_of_view: 0.26
+
+# ---- low_obstacle_guard ----
+stop_distance: 0.25         # block forward motion below this (m)
+clear_distance: 0.35        # release once farther than this (m)
+confirm_samples: 2          # consecutive filtered samples to change state
+median_window: 5
+stale_timeout: 0.5          # s without data => sensor_ok=false
+block_on_stale: false       # true = fail-safe (robot can't drive forward if sensor dies)
+lidar_front_angle: 0.0      # rad, direction of robot front in the LiDAR frame
+lidar_half_width: 0.20

@@ -33,7 +33,7 @@ from actionlib_msgs.msg import GoalID
 from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
 from nav_msgs.msg import OccupancyGrid, Odometry
 from sensor_msgs.msg import Image, Imu, LaserScan
-from std_msgs.msg import UInt16
+from std_msgs.msg import Bool, Float32, UInt16
 from std_srvs.srv import Empty
 
 try:
@@ -51,6 +51,7 @@ HUMAN_STOP_DIST = 1.35      # Stop & warn when human is within this distance (m)
 WALL_CLOSE_DIST = 0.45      # Threshold for classifying close static obstacle as wall (m)
 CLEAR_CONFIRM_SEC = 2.0     # Seconds human must be gone before resuming
 VOICE_COOLDOWN_SEC = 6.0    # Minimum seconds between spoken alerts
+ULTRA_STALE_SEC = 0.5      # Ignore ultrasonic low-obstacle flag older than this (s)
 
 
 class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
@@ -97,6 +98,12 @@ class JetAutoBridge(object):
         self._auto_no_frontier_count = 0
         self._raw_map_grid = None
         self._raw_map_meta = None
+
+        # Ultrasonic low-obstacle guard (task #2, jetauto_ultrasonic package)
+        self.ultra_dist = None
+        self.ultra_low_obstacle = False
+        self.ultra_lidar_missed = False
+        self._ultra_last_time = 0.0
 
         # Battery & Telemetry
         self.battery_v = None
@@ -156,6 +163,17 @@ class JetAutoBridge(object):
         rospy.Subscriber("/imu", Imu, self._on_imu, queue_size=1)
         rospy.Subscriber(
             "/ros_robot_controller/battery", UInt16, self._on_battery, queue_size=1
+        )
+
+        # Ultrasonic low-obstacle guard (published by jetauto_ultrasonic/low_obstacle_guard_node)
+        rospy.Subscriber(
+            "/ultrasonic/low_obstacle", Bool, self._on_ultra_block, queue_size=1
+        )
+        rospy.Subscriber(
+            "/ultrasonic/filtered_range", Float32, self._on_ultra_range, queue_size=1
+        )
+        rospy.Subscriber(
+            "/ultrasonic/lidar_missed", Bool, self._on_ultra_missed, queue_size=1
         )
 
         # Subscribe to Astra Pro Plus RGB & Depth topics
@@ -269,6 +287,31 @@ class JetAutoBridge(object):
             val = val / 1000.0
         with self.lock:
             self.battery_v = round(val, 2)
+
+    def _on_ultra_block(self, msg):
+        with self.lock:
+            self.ultra_low_obstacle = bool(msg.data)
+            self._ultra_last_time = time.time()
+
+    def _on_ultra_range(self, msg):
+        d = float(msg.data)
+        with self.lock:
+            self.ultra_dist = round(d, 3) if not (math.isinf(d) or math.isnan(d)) else None
+
+    def _on_ultra_missed(self, msg):
+        with self.lock:
+            self.ultra_lidar_missed = bool(msg.data)
+
+    def _low_obstacle_active(self, now=None):
+        """True if the ultrasonic guard says something low is right in front. Call with self.lock held."""
+        now = time.time() if now is None else now
+        return self.ultra_low_obstacle and (now - self._ultra_last_time) < ULTRA_STALE_SEC
+
+    def _gate_forward(self, twist, now=None):
+        """Zero any forward motion while a low obstacle is ahead (reverse/strafe/turn still allowed)."""
+        if twist.linear.x > 0.0 and self._low_obstacle_active(now):
+            twist.linear.x = 0.0
+        return twist
 
     def _on_ros_rgb(self, msg):
         if not HAS_CV2:
@@ -678,6 +721,8 @@ class JetAutoBridge(object):
             self.pub_jetauto_cmd.publish(zero)
             self.pub_cmd.publish(zero)
         elif twist is not None:
+            with self.lock:
+                self._gate_forward(twist, now)
             self.pub_jetauto_cmd.publish(twist)
             self.pub_cmd.publish(twist)
 
@@ -688,6 +733,8 @@ class JetAutoBridge(object):
         """
         t = Twist()
         fd = self.min_front_dist if self.min_front_dist is not None else 2.0
+        if self._low_obstacle_active(now):
+            fd = min(fd, 0.30)  # low object the LiDAR can't see -> back off and turn
         ld = self.min_left_dist if self.min_left_dist is not None else 2.0
         rd = self.min_right_dist if self.min_right_dist is not None else 2.0
 
@@ -831,10 +878,11 @@ class JetAutoBridge(object):
                 return False
             self.cmd_vel = {"vx": vx, "vy": vy, "wz": wz}
             self.last_cmd_time = time.time()
-        t = Twist()
-        t.linear.x = vx
-        t.linear.y = vy
-        t.angular.z = wz
+            t = Twist()
+            t.linear.x = vx
+            t.linear.y = vy
+            t.angular.z = wz
+            self._gate_forward(t)
         self.pub_jetauto_cmd.publish(t)
         self.pub_cmd.publish(t)
         return True
@@ -1014,6 +1062,11 @@ class JetAutoBridge(object):
                 "human_count": self.human_count,
                 "human_dist": self.human_dist,
                 "camera_source": self.camera_source,
+                # Ultrasonic low-obstacle guard
+                "ultra_dist": self.ultra_dist,
+                "ultra_low_obstacle": self._low_obstacle_active(),
+                "ultra_lidar_missed": self.ultra_lidar_missed,
+                "ultra_online": (time.time() - self._ultra_last_time) < ULTRA_STALE_SEC,
                 # Relocation
                 "relocated_warning": self.relocated_warning,
                 "relocalizing": self.relocalizing,

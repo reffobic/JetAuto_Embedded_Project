@@ -1,0 +1,18 @@
+<launch>
+  <!-- driver: hiwonder_i2c | hcsr04 | none -->
+  <arg name="driver" default="hiwonder_i2c"/>
+  <arg name="config" default="$(find jetauto_ultrasonic)/config/ultrasonic.yaml"/>
+
+  <node pkg="jetauto_ultrasonic" type="ultrasonic_driver_node" name="ultrasonic_driver" output="screen">
+    <rosparam file="$(arg config)" command="load"/>
+    <param name="driver" value="$(arg driver)"/>
+  </node>
+
+  <node pkg="jetauto_ultrasonic" type="low_obstacle_guard_node" name="low_obstacle_guard" output="screen">
+    <rosparam file="$(arg config)" command="load"/>
+  </node>
+
+  <!-- Sensor pose: front-center of the chassis, ~5 cm above the floor. Adjust to the real mount. -->
+  <node pkg="tf" type="static_transform_publisher" name="ultrasonic_tf"
+        args="0.15 0.0 0.05 0 0 0 base_footprint ultrasonic_link 100"/>
+</launch>
