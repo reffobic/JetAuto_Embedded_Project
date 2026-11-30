@@ -104,6 +104,8 @@ class JetAutoBridge(object):
         self.ultra_low_obstacle = False
         self.ultra_lidar_missed = False
         self._ultra_last_time = 0.0
+        self._aug_map_time = 0.0
+        self.map_source = "/map"
 
         # Battery & Telemetry
         self.battery_v = None
@@ -149,6 +151,8 @@ class JetAutoBridge(object):
             "/jetauto_controller/cmd_vel", Twist, queue_size=1
         )
         self.pub_cmd = rospy.Publisher("/cmd_vel", Twist, queue_size=1)
+        # Tells obstacle_feedback_node to beep when we cancel a forward command
+        self.pub_intervened = rospy.Publisher("/safety_gate/intervened", Bool, queue_size=1)
         self.pub_cancel_nav = rospy.Publisher(
             "/move_base/cancel", GoalID, queue_size=1
         )
@@ -157,7 +161,9 @@ class JetAutoBridge(object):
         )
 
         # Subscribers
-        rospy.Subscriber("/map", OccupancyGrid, self._on_map, queue_size=1)
+        rospy.Subscriber("/map", OccupancyGrid, self._on_slam_map, queue_size=1)
+        # /map + obstacles the LiDAR can't see (jetauto_ultrasonic/obstacle_marker_node); preferred when present
+        rospy.Subscriber("/map_augmented", OccupancyGrid, self._on_aug_map, queue_size=1)
         rospy.Subscriber("/scan", LaserScan, self._on_scan, queue_size=1)
         rospy.Subscriber("/odom", Odometry, self._on_odom, queue_size=1)
         rospy.Subscriber("/imu", Imu, self._on_imu, queue_size=1)
@@ -221,6 +227,18 @@ class JetAutoBridge(object):
     # ------------------------------------------------------------------
     # ROS Subscribers
     # ------------------------------------------------------------------
+    def _on_slam_map(self, msg):
+        # Ignore the raw SLAM map while the augmented one is alive (it already contains it).
+        if (time.time() - self._aug_map_time) < 5.0:
+            return
+        self.map_source = "/map"
+        self._on_map(msg)
+
+    def _on_aug_map(self, msg):
+        self._aug_map_time = time.time()
+        self.map_source = "/map_augmented"
+        self._on_map(msg)
+
     def _on_map(self, msg):
         w = msg.info.width
         h = msg.info.height
@@ -311,6 +329,7 @@ class JetAutoBridge(object):
         """Zero any forward motion while a low obstacle is ahead (reverse/strafe/turn still allowed)."""
         if twist.linear.x > 0.0 and self._low_obstacle_active(now):
             twist.linear.x = 0.0
+            self.pub_intervened.publish(Bool(data=True))
         return twist
 
     def _on_ros_rgb(self, msg):
@@ -1010,6 +1029,14 @@ class JetAutoBridge(object):
             self.map_meta = None
             self.map_b64 = ""
             self.map_version += 1
+            self._aug_map_time = 0.0
+
+        # Forget ultrasonic / glass virtual obstacles from the old map (if the marker node runs)
+        try:
+            rospy.wait_for_service("/virtual_obstacles/clear", timeout=0.5)
+            rospy.ServiceProxy("/virtual_obstacles/clear", Empty)()
+        except Exception:
+            pass
 
         if self._gmapping_proc is not None and self._gmapping_proc.poll() is None:
             try:
@@ -1066,6 +1093,7 @@ class JetAutoBridge(object):
                 "ultra_dist": self.ultra_dist,
                 "ultra_low_obstacle": self._low_obstacle_active(),
                 "ultra_lidar_missed": self.ultra_lidar_missed,
+                "map_source": self.map_source,
                 "ultra_online": (time.time() - self._ultra_last_time) < ULTRA_STALE_SEC,
                 # Relocation
                 "relocated_warning": self.relocated_warning,

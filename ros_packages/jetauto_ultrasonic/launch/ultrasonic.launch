@@ -2,6 +2,12 @@
   <!-- driver: hcsr04 (our sensor) | hiwonder_i2c | none -->
   <arg name="driver" default="hcsr04"/>
   <arg name="config" default="$(find jetauto_ultrasonic)/config/ultrasonic.yaml"/>
+  <!-- robot-level motion blocking for every motion source -->
+  <arg name="gate" default="true"/>
+  <!-- buzzer / LED / OLED feedback -->
+  <arg name="feedback" default="true"/>
+  <!-- remember low obstacles on /map_augmented -->
+  <arg name="marker" default="true"/>
 
   <node pkg="jetauto_ultrasonic" type="ultrasonic_driver_node" name="ultrasonic_driver" output="screen">
     <rosparam file="$(arg config)" command="load"/>
@@ -12,7 +18,19 @@
     <rosparam file="$(arg config)" command="load"/>
   </node>
 
-  <!-- Sensor pose: front-center of the chassis, ~5 cm above the floor. Adjust to the real mount. -->
+  <node if="$(arg gate)" pkg="jetauto_ultrasonic" type="cmd_vel_safety_gate_node" name="cmd_vel_safety_gate" output="screen">
+    <rosparam file="$(arg config)" command="load"/>
+  </node>
+
+  <node if="$(arg feedback)" pkg="jetauto_ultrasonic" type="obstacle_feedback_node.py" name="obstacle_feedback" output="screen">
+    <rosparam file="$(arg config)" command="load"/>
+  </node>
+
+  <node if="$(arg marker)" pkg="jetauto_ultrasonic" type="obstacle_marker_node" name="obstacle_marker" output="screen">
+    <rosparam file="$(arg config)" command="load"/>
+  </node>
+
+  <!-- Sensor pose: front-center of the chassis, ~8 cm above the floor. Measure and adjust to the real mount. -->
   <node pkg="tf" type="static_transform_publisher" name="ultrasonic_tf"
-        args="0.15 0.0 0.05 0 0 0 base_footprint ultrasonic_link 100"/>
+        args="0.15 0.0 0.08 0 0 0 base_footprint ultrasonic_link 100"/>
 </launch>

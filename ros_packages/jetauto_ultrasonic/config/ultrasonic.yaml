@@ -18,3 +18,27 @@ stale_timeout: 0.5          # s without data => sensor_ok=false
 block_on_stale: false       # true = fail-safe (robot can't drive forward if sensor dies)
 lidar_front_angle: 0.0      # rad, direction of robot front in the LiDAR frame
 lidar_half_width: 0.20
+
+# ---- cmd_vel_safety_gate (robot-level: works for dashboard, PS2 pad, teleop, move_base) ----
+mode: override              # override (no Hiwonder changes) | mux (strict, needs a remap; see README)
+flag_timeout: 0.5
+forward_block_topics: [/ultrasonic/low_obstacle]
+stop_topics: []             # task #1 can add /human_detection/detected here for a full stop
+watched_topics: [/jetauto_controller/cmd_vel, /cmd_vel]
+input_topic: /jetauto_controller/cmd_vel_unsafe   # mux only
+output_topic: /jetauto_controller/cmd_vel         # mux only
+
+# ---- obstacle_feedback (buzzer / LED / OLED) ----
+enable_buzzer: true
+enable_led: true
+enable_oled: true
+buzzer_freq: 2400
+min_beep_interval: 1.2
+oled_line: 2
+led_id: 1
+
+# ---- obstacle_marker (/map_augmented) ----
+mark_radius: 0.08           # painted disc radius (m)
+mark_lifetime: 600.0        # forget a mark not re-seen for this long (s); 0 = forever
+merge_distance: 0.05
+mark_rate: 5.0

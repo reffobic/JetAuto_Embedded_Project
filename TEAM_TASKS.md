@@ -14,7 +14,7 @@
 | # | Task | Owner | Status |
 | :-: | :--- | :--- | :--- |
 | 1 | **Human detection + buzzer** — OpenCV spots a person ahead, robot stops and the buzzer sounds. | **Yousef Nader** | Not started |
-| 2 | **Ultrasonic for low obstacles** — catches small things on the floor that the LiDAR (mounted higher) misses. | **Aabed** | In progress — code done (PR #2), HC-SR04 to be wired & tested on robot |
+| 2 | **Ultrasonic for low obstacles** — catches small things on the floor that the LiDAR (mounted higher) misses. | **Aabed** | Code done (PR #2): sensor, robot-level motion block, buzzer/LED/OLED, map memory. HC-SR04 to be wired & tested on robot |
 | 5 | **Glass & mirror detection** — LiDAR sees through glass and gets confused by mirrors, ultrasonic doesn't. Mark those spots as walls on the map. | **Refa3y** | Not started |
 | 6 | **Relocalization after pickup** *(optional / stretch, hardest)* — pickup detection already exists (IMU); trigger global localization once the robot is put back down. | **Refa3y + Yousef Nader** (best effort) | Optional |
 
@@ -29,11 +29,14 @@ So the tasks plug together without stepping on each other, every task publishes/
 | `/ultrasonic/range` | `sensor_msgs/Range` (meters, `frame_id: ultrasonic_link`; HC-SR04, ~15° cone, 2 cm–4 m) | #2 `jetauto_ultrasonic` | #5 glass detection, dashboard |
 | `/ultrasonic/low_obstacle` | `std_msgs/Bool` (latched-ish, ~20 Hz) | #2 `low_obstacle_guard` | dashboard (blocks forward motion), #1 |
 | `/human_detection/detected` | `std_msgs/Bool` | #1 | dashboard / safety |
-| `/ros_robot_controller/set_buzzer` | Hiwonder buzzer msg (existing) | #1 (and #2 optional chirp) | robot board |
-| `/map_glass_overlay` *(suggested)* | `nav_msgs/OccupancyGrid` or merged `/map` | #5 | explorer, navigation |
+| `/ros_robot_controller/set_buzzer` | Hiwonder buzzer msg (existing) | #1 (use a **long** beep), #2 (short chirps) | robot board |
+| `/safety_gate/state` | `std_msgs/String` `CLEAR`/`FORWARD_BLOCKED`/`STOPPED` | #2 `cmd_vel_safety_gate` | dashboard, anyone |
+| *(gate input)* `stop_topics` | list of `std_msgs/Bool` topics in `jetauto_ultrasonic/config/ultrasonic.yaml` | — | #1: add `/human_detection/detected` → robot-level full stop |
+| `/virtual_obstacles/add` | `geometry_msgs/PointStamped` (any frame with TF to `map`) | #5 glass/mirror hits | #2 `obstacle_marker` |
+| `/map_augmented` | `nav_msgs/OccupancyGrid` = `/map` + virtual obstacles as walls | #2 `obstacle_marker` | dashboard explorer (already), navigation |
 | `/global_localization` | `std_srvs/Empty` service (AMCL, existing) | — | #6 calls it after put-down |
 
-Notes for #5: a spot is **glass/mirror** when ultrasonic reads close (`/ultrasonic/range` < ~1 m) but the LiDAR beam in the same direction reads much farther (or max-range / no return). Use the ultrasonic topic from #2 — don't write a second driver.
+Notes for #5: a spot is **glass/mirror** when ultrasonic reads close (`/ultrasonic/range` < ~1 m) but the LiDAR beam in the same direction reads much farther (or max-range / no return). Use the ultrasonic topic from #2 — don't write a second driver. To mark a glass spot as a wall, just publish the point to `/virtual_obstacles/add`; `obstacle_marker` paints it into `/map_augmented` (already shown and used by the dashboard) and **Reset Map** clears it.
 
 Notes for #6: pickup detection is `_on_imu` → `relocated_warning` in `web_dashboard/jetauto_web_server.py`; `trigger_relocalize()` already calls `/global_localization` and spins. What's missing is detecting the *put-down* (IMU back to ~9.8 m/s² on Z and stable for ~1 s) and calling it automatically. Requires AMCL (navigation mode) to be running.
 
