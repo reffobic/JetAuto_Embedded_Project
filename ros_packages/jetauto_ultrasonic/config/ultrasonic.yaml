@@ -1,5 +1,5 @@
 # ---- ultrasonic_driver ----
-driver: hiwonder_i2c        # hiwonder_i2c | hcsr04 | none
+driver: hcsr04              # hcsr04 (our sensor) | hiwonder_i2c | none
 i2c_device: /dev/i2c-1      # check with: ls /dev/i2c-*  and  sudo i2cdetect -y -r 1
 i2c_address: 0x77
 trigger_gpio: 216           # hcsr04 only (Jetson Nano header pin 7)

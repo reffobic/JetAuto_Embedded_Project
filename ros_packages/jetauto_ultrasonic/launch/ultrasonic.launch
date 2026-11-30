@@ -1,6 +1,6 @@
 <launch>
-  <!-- driver: hiwonder_i2c | hcsr04 | none -->
-  <arg name="driver" default="hiwonder_i2c"/>
+  <!-- driver: hcsr04 (our sensor) | hiwonder_i2c | none -->
+  <arg name="driver" default="hcsr04"/>
   <arg name="config" default="$(find jetauto_ultrasonic)/config/ultrasonic.yaml"/>
 
   <node pkg="jetauto_ultrasonic" type="ultrasonic_driver_node" name="ultrasonic_driver" output="screen">

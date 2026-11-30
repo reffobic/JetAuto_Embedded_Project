@@ -14,7 +14,7 @@
 | # | Task | Owner | Status |
 | :-: | :--- | :--- | :--- |
 | 1 | **Human detection + buzzer** — OpenCV spots a person ahead, robot stops and the buzzer sounds. | **Yousef Nader** | Not started |
-| 2 | **Ultrasonic for low obstacles** — catches small things on the floor that the LiDAR (mounted higher) misses. | **Aabed** | In progress |
+| 2 | **Ultrasonic for low obstacles** — catches small things on the floor that the LiDAR (mounted higher) misses. | **Aabed** | In progress — code done (PR #2), HC-SR04 to be wired & tested on robot |
 | 5 | **Glass & mirror detection** — LiDAR sees through glass and gets confused by mirrors, ultrasonic doesn't. Mark those spots as walls on the map. | **Refa3y** | Not started |
 | 6 | **Relocalization after pickup** *(optional / stretch, hardest)* — pickup detection already exists (IMU); trigger global localization once the robot is put back down. | **Refa3y + Yousef Nader** (best effort) | Optional |
 
@@ -26,7 +26,7 @@ So the tasks plug together without stepping on each other, every task publishes/
 
 | Topic | Type | Producer | Consumers |
 | :--- | :--- | :--- | :--- |
-| `/ultrasonic/range` | `sensor_msgs/Range` (meters, `frame_id: ultrasonic_link`) | #2 `jetauto_ultrasonic` | #5 glass detection, dashboard |
+| `/ultrasonic/range` | `sensor_msgs/Range` (meters, `frame_id: ultrasonic_link`; HC-SR04, ~15° cone, 2 cm–4 m) | #2 `jetauto_ultrasonic` | #5 glass detection, dashboard |
 | `/ultrasonic/low_obstacle` | `std_msgs/Bool` (latched-ish, ~20 Hz) | #2 `low_obstacle_guard` | dashboard (blocks forward motion), #1 |
 | `/human_detection/detected` | `std_msgs/Bool` | #1 | dashboard / safety |
 | `/ros_robot_controller/set_buzzer` | Hiwonder buzzer msg (existing) | #1 (and #2 optional chirp) | robot board |

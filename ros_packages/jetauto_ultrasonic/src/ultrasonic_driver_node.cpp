@@ -186,7 +186,7 @@ int main(int argc, char** argv)
   std::string driver, i2c_dev, frame_id;
   int i2c_addr, trig_gpio, echo_gpio;
   double rate_hz, min_range, max_range, fov;
-  pnh.param<std::string>("driver", driver, "hiwonder_i2c");
+  pnh.param<std::string>("driver", driver, "hcsr04");
   pnh.param<std::string>("i2c_device", i2c_dev, "/dev/i2c-1");
   pnh.param("i2c_address", i2c_addr, 0x77);
   pnh.param("trigger_gpio", trig_gpio, 216);  // Jetson Nano header pin 7
