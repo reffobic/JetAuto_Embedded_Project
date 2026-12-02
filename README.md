@@ -17,7 +17,7 @@ An embedded Linux / ROS robotics project built on the **Hiwonder JetAuto** platf
 5. [How to Save & Download the Map to Your Laptop](#5-how-to-save--download-the-map-to-your-laptop)
 6. [Desktop Shortcuts & Verified ROS 1 Topics](#6-desktop-shortcuts--verified-ros-1-topics)
 7. [Issues Encountered & How We Solved Them](#7-issues-encountered--how-we-solved-them)
-8. [Phase 2 Roadmap (What To Do Next)](#8-phase-2-roadmap-what-to-do-next)
+8. [Phase 2 Roadmap (What To Do Next)](#8-phase-2-roadmap-what-to-do-next) — see also [`TEAM_TASKS.md`](TEAM_TASKS.md)
 
 ---
 
@@ -180,14 +180,10 @@ Open Chrome or Safari and go to:
 
 ## 8. Phase 2 Roadmap (What To Do Next)
 
-1. **Confirm Course Requirements with Professor:**
-   - Confirm **C++ (`roscpp`)** is acceptable alongside pure **C** (for the low-level safety watchdog / hardware driver).
-   - Confirm using standard `gmapping` for SLAM is allowed while we own the safety layer, frontier exploration, hardware feedback, and web dashboard.
-2. **Build Dedicated C / C++ Deterministic Safety Node (`roscpp`):**
-   - Sit between exploration and `/jetauto_controller/cmd_vel` with a strict state machine (`EXPLORING` → `OBSTACLE_HOLD` → `CLEAR_CONFIRM` → `RESUME`) and watchdog timer.
-   - Drive the JetAuto's onboard **buzzer** (`/ros_robot_controller/set_buzzer`), **LEDs** (`/ros_robot_controller/set_led`), and **OLED display** (`/ros_robot_controller/set_oled`) for real-time physical status feedback.
-3. **Phase 2 Human vs. Wall Detection + Speaker Output:**
-   - Check `aplay -l` on the Jetson to bind `aplay -D plughw:<card>,<dev>` to the physical speaker.
-   - Use a lightweight model suitable for floor-level camera views (e.g., MobileNet-SSD / YOLOv5n with Jetson GPU/TensorRT) + Astra Pro Plus depth image to reliably distinguish people from furniture legs.
-4. **Test Saved-Map Navigation & Re-Localization (AMCL):**
-   - Launch `roslaunch jetauto_navigation navigation.launch map:=my_map robot_name:=/ master_name:=/` and test the dashboard's **Set Pose** and **Auto Re-localize** buttons after moving the robot by hand.
+**Scope is locked — see [`TEAM_TASKS.md`](TEAM_TASKS.md) for owners, status and ROS topic contracts.**
+
+* Professor confirmed: **C++ (`roscpp`) is allowed** and **`gmapping` is fine**.
+* Phase 2 tasks:
+  * **#1** **Human detection + buzzer** — Aabed + Yousef Nader
+  * **#5** **Glass & mirror detection** (mark glass/mirror spots as walls) — Refa3y
+  * **#6** **Relocalization after pickup** — largely done in `main` (reffobic)
