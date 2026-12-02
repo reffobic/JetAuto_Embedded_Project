@@ -374,6 +374,7 @@
 
         <div class="hud-banners">
           <div class="alert-banner alert-rose" id="estopBanner">E-STOP ENGAGED — MOTORS LOCKED</div>
+          <div class="alert-banner alert-rose" id="cliffBanner">CLIFF / DROP-OFF DETECTED — REVERSING AWAY</div>
           <div class="alert-banner alert-rose" id="humanBanner">HUMAN DETECTED AHEAD — WAITING TO CLEAR</div>
           <div class="alert-banner alert-amber" id="relocBanner">ROBOT MOVED / PICKED UP — CLICK RE-LOCALIZE OR SET POSE</div>
         </div>
@@ -397,11 +398,15 @@
 
       <!-- Right Sidebar -->
       <aside class="sidebar">
-        <!-- Live Camera View Card -->
+        <!-- Live Camera & Depth Safe Border Card -->
         <div class="card">
           <div class="card-header">
-            <span class="card-title">Live Camera View</span>
-            <span class="card-badge" id="obsBadge">CLEAR</span>
+            <span class="card-title">Camera & 360° Safe Border</span>
+            <div style="display:flex;gap:5px;align-items:center">
+              <button class="btn btn-sm btn-auto" id="btnCliffGuard" title="Stop & back away from stairs / table edges">Cliff: ON</button>
+              <button class="btn btn-sm" id="btnCamMode" title="Toggle between RGB camera and Depth heatmap">Depth</button>
+              <span class="card-badge" id="obsBadge">CLEAR</span>
+            </div>
           </div>
           <div class="cam-wrap">
             <div class="cam-placeholder" id="camPlaceholder">Waiting for camera stream...</div>
@@ -412,9 +417,17 @@
           <div class="prox-bar-bg">
             <div class="prox-bar-fill" id="proxBar"></div>
           </div>
-          <div class="prox-sub">
-            <span>Front LiDAR: <strong id="frontDist">--</strong></span>
-            <span>Camera: <strong id="camSource">--</strong></span>
+          <div class="prox-sub" style="margin-bottom:8px">
+            <span>LiDAR: <strong id="frontDist">--</strong></span>
+            <span>Depth: <strong id="depthDist">--</strong></span>
+            <span>Cam: <strong id="camSource">--</strong></span>
+          </div>
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>Safe Border Radius</span>
+              <span id="borderVal">0.55 m</span>
+            </div>
+            <input type="range" id="borderSlider" min="0.35" max="0.90" step="0.05" value="0.55" />
           </div>
         </div>
 
@@ -606,14 +619,28 @@
           }
         }
 
-        // Robot Arrow
+        // Robot Arrow + 360° Safe Border Bubble
         if (state && state.pose) {
           const rob = worldToScreen(state.pose.x, state.pose.y);
+          const borderR = (state.safe_border_m || 0.55) * scale;
+          const breached = Boolean(state.safe_border_breached);
+
+          // Draw Safe Border Ring around robot
           ctx.save();
           ctx.translate(rob.x, rob.y);
+          ctx.strokeStyle = breached ? "rgba(244, 63, 94, 0.85)" : "rgba(34, 211, 238, 0.45)";
+          ctx.fillStyle = breached ? "rgba(244, 63, 94, 0.12)" : "rgba(34, 211, 238, 0.05)";
+          ctx.lineWidth = breached ? 2.5 : 1.5;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, borderR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+
           ctx.rotate(-state.pose.yaw);
 
-          const halted = estopEngaged || (state.safety_state && state.safety_state !== "CLEAR");
+          const halted = estopEngaged || breached;
           ctx.fillStyle = halted ? "rgba(244, 63, 94, 0.25)" : "rgba(16, 185, 129, 0.22)";
           ctx.beginPath();
           ctx.arc(0, 0, Math.max(14, 0.22 * scale), 0, Math.PI * 2);
@@ -760,26 +787,56 @@
           document.getElementById("scanCount").textContent = data.scan_points.length;
           document.getElementById("frameBadge").textContent = data.pose.frame.toUpperCase();
 
-          // Obstacle & Camera HUD
+          // Obstacle, Safe Border, Cliff Guard & Camera HUD
           const obsBadge = document.getElementById("obsBadge");
           obsBadge.className = "card-badge";
-          if (data.obstacle_type === "WALL") {
+          if (data.cliff_detected) {
+            obsBadge.textContent = "CLIFF!";
+            obsBadge.classList.add("human");
+          } else if (data.safe_border_breached) {
+            obsBadge.textContent = "BORDER HOLD";
+            obsBadge.classList.add("human");
+          } else if (data.obstacle_type === "WALL") {
             obsBadge.textContent = "OBSTACLE";
             obsBadge.classList.add("wall");
           } else {
             obsBadge.textContent = "CLEAR";
           }
-          document.getElementById("camSource").textContent = data.camera_source || "none";
-          document.getElementById("relocBanner").classList.toggle("show", Boolean(data.relocated_warning));
+          const cliffBanner = document.getElementById("cliffBanner");
+          cliffBanner.classList.toggle("show", Boolean(data.cliff_detected));
+          if (data.cliff_reason) cliffBanner.textContent = "CLIFF DETECTED (" + data.cliff_reason + ") — BLOCKING FORWARD";
 
-          // Front LiDAR proximity bar
-          const fd = data.min_front_dist;
-          document.getElementById("frontDist").textContent = fd !== null ? fd.toFixed(2) + " m" : "--";
-          const proxBar = document.getElementById("proxBar");
-          if (fd !== null) {
-            proxBar.style.width = Math.max(4, Math.min(100, (fd / 2.5) * 100)) + "%";
-            proxBar.style.background = fd < 0.45 ? "var(--rose)" : (fd < 0.9 ? "var(--amber)" : "var(--emerald)");
+          const cliffBtn = document.getElementById("btnCliffGuard");
+          cliffBtn.textContent = data.cliff_guard_enabled ? "Cliff: ON" : "Cliff: OFF";
+          cliffBtn.classList.toggle("btn-auto", Boolean(data.cliff_guard_enabled));
+
+          document.getElementById("camSource").textContent = data.camera_source || "none";
+          const relocBanner = document.getElementById("relocBanner");
+          if (data.picked_up) {
+            relocBanner.textContent = "PICKED UP — SCANNING & MOTORS PAUSED (SET DOWN TO AUTO RE-LOCALIZE)";
+            relocBanner.classList.add("show");
+          } else if (data.relocated_warning) {
+            relocBanner.textContent = "ROBOT MOVED — CLICK AUTO RE-LOCALIZE OR SET POSE";
+            relocBanner.classList.add("show");
+          } else {
+            relocBanner.classList.remove("show");
           }
+
+          // Front LiDAR + Depth proximity bar
+          const fd = data.min_front_dist;
+          const dd = data.depth_front_dist;
+          const fused = data.fused_front_dist;
+          document.getElementById("frontDist").textContent = fd !== null ? fd.toFixed(2) + "m" : "--";
+          document.getElementById("depthDist").textContent = dd !== null ? dd.toFixed(2) + "m" : "--";
+          const proxBar = document.getElementById("proxBar");
+          if (fused !== null) {
+            proxBar.style.width = Math.max(4, Math.min(100, (fused / 2.5) * 100)) + "%";
+            proxBar.style.background = data.safe_border_breached ? "var(--rose)" : (fused < 0.9 ? "var(--amber)" : "var(--emerald)");
+          }
+
+          const camBtn = document.getElementById("btnCamMode");
+          camBtn.textContent = data.camera_mode === "depth" ? "RGB" : "Depth";
+          camBtn.classList.toggle("btn-auto", data.camera_mode === "depth");
 
           updateEstopUI(data.estop);
           updateAutoUI(Boolean(data.auto_mode));
@@ -862,11 +919,33 @@
         } catch (e) { addLog("Save map failed", "err"); }
       };
 
-      // Speed Sliders & Drive Loop
+      // Speed Sliders & Safe Border Controls
       const linSlider = document.getElementById("linSlider");
       const angSlider = document.getElementById("angSlider");
+      const borderSlider = document.getElementById("borderSlider");
       linSlider.oninput = () => { document.getElementById("linVal").textContent = parseFloat(linSlider.value).toFixed(2) + " m/s"; };
       angSlider.oninput = () => { document.getElementById("angVal").textContent = parseFloat(angSlider.value).toFixed(2) + " rad/s"; };
+      borderSlider.oninput = async () => {
+        const val = parseFloat(borderSlider.value);
+        document.getElementById("borderVal").textContent = val.toFixed(2) + " m";
+        try {
+          await fetch("/api/safe_border", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ radius: val }) });
+        } catch (e) {}
+      };
+      document.getElementById("btnCamMode").onclick = async () => {
+        const nextMode = (state && state.camera_mode === "depth") ? "rgb" : "depth";
+        try {
+          await fetch("/api/camera_mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: nextMode }) });
+          addLog("Camera switched to " + nextMode.toUpperCase() + " view", "ok");
+        } catch (e) {}
+      };
+      document.getElementById("btnCliffGuard").onclick = async () => {
+        const next = !(state && state.cliff_guard_enabled);
+        try {
+          await fetch("/api/cliff_guard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) });
+          addLog("Cliff / Stair-Drop Guard " + (next ? "ENABLED" : "DISABLED"), next ? "ok" : "warn");
+        } catch (e) {}
+      };
 
       let wasMoving = false;
       function computeVelocity() {
